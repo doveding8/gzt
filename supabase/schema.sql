@@ -116,10 +116,11 @@ for select to authenticated
 using (user_id = (select auth.uid()) or public.current_workspace_role() = 'admin');
 
 drop policy if exists "profiles_update_self_name_only" on public.profiles;
-create policy "profiles_update_self_name_only" on public.profiles
+drop policy if exists "profiles_update_admin_only" on public.profiles;
+create policy "profiles_update_admin_only" on public.profiles
 for update to authenticated
-using (user_id = (select auth.uid()))
-with check (user_id = (select auth.uid()) and role = (select role from public.profiles p where p.user_id = (select auth.uid())));
+using (public.current_workspace_role() = 'admin')
+with check (public.current_workspace_role() = 'admin');
 
 drop policy if exists "business_records_read_by_role" on public.business_records;
 create policy "business_records_read_by_role" on public.business_records
