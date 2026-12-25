@@ -33,6 +33,103 @@
  });
 })();
 </script>
+
+<script>
+// 独立登录模块：不依赖工作台主程序是否成功初始化
+(function(){
+ const box=document.getElementById('loginMessage');
+ const form=document.getElementById('loginForm');
+ const button=document.getElementById('loginButton');
+ const cover=document.getElementById('loginCover');
+ const emailInput=document.getElementById('loginEmail');
+ const passwordInput=document.getElementById('loginPassword');
+ const userLabel=document.getElementById('userEmail');
+ if(!box||!form||!button||!cover){return}
+ let client=null, sdkPromise=null, busy=false;
+ function status(message){box.textContent=message}
+ function loadSdk(){
+  if(window.supabase&&typeof window.supabase.createClient==='function')return Promise.resolve(window.supabase);
+  if(sdkPromise)return sdkPromise;
+  sdkPromise=new Promise((resolve,reject)=>{
+   const sources=[
+    'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js',
+    'https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.js'
+   ];
+   let i=0;
+   const next=()=>{
+    if(i>=sources.length){reject(new Error('登录组件下载失败。请检查网络或稍后重试。'));return}
+    const s=document.createElement('script');s.src=sources[i++];s.async=true;
+    const timer=setTimeout(()=>{s.remove();next()},10000);
+    s.onload=()=>{clearTimeout(timer);if(window.supabase&&typeof window.supabase.createClient==='function')resolve(window.supabase);else next()};
+    s.onerror=()=>{clearTimeout(timer);s.remove();next()};
+    document.head.appendChild(s);
+   };
+   next();
+  });
+  return sdkPromise;
+ }
+ async function getClient(){
+  if(client)return client;
+  const sdk=await loadSdk();
+  client=sdk.createClient('https://oruslwfowunaiamepuzb.supabase.co','sb_publishable_kRHnt9NYyeAwzwWxHc_6pA_2CHr0fi4');
+  return client;
+ }
+ async function membershipFor(user){
+  const c=await getClient();
+  const result=await c.from('memberships').select('org_id,role').eq('user_id',user.id).maybeSingle();
+  if(result.error)throw result.error;
+  if(!result.data)throw new Error('账号已验证，但尚未加入公司组织，请联系管理员。');
+  return result.data;
+ }
+ async function enter(user){
+  status('账号验证成功，正在核对公司权限…');
+  const membership=await membershipFor(user);
+  userLabel.textContent=(user.email||'已登录')+' · '+membership.role;
+  cover.style.display='none';
+ }
+ form.addEventListener('submit',async function(event){
+  event.preventDefault();
+  if(busy)return;
+  const email=emailInput.value.trim(),password=passwordInput.value;
+  if(!email){status('请先输入登录邮箱。');emailInput.focus();return}
+  if(!/^\\S+@\\S+\\.\\S+$/.test(email)){status('邮箱格式不正确，请检查后再试。');emailInput.focus();return}
+  if(!password){status('请先输入登录密码。');passwordInput.focus();return}
+  busy=true;button.disabled=true;button.textContent='正在连接…';
+  status('正在连接登录服务…');
+  try{
+   const c=await Promise.race([getClient(),new Promise((_,reject)=>setTimeout(()=>reject(new Error('连接登录服务超时，请检查网络后重试。')),20000))]);
+   button.textContent='正在验证账号…';status('正在验证邮箱和密码…');
+   const auth=await Promise.race([c.auth.signInWithPassword({email,password}),new Promise((_,reject)=>setTimeout(()=>reject(new Error('账号验证超时，请检查网络后重试。')),20000))]);
+   if(auth.error)throw auth.error;
+   if(!auth.data||!auth.data.user)throw new Error('认证服务没有返回用户信息。');
+   await enter(auth.data.user);
+  }catch(error){
+   status('登录失败：'+(error&&error.message?error.message:String(error)));
+  }finally{
+   busy=false;button.disabled=false;button.textContent='登录工作台';
+  }
+ });
+ const logout=document.getElementById('logoutButton');
+ if(logout)logout.addEventListener('click',async function(){
+  try{const c=await getClient();await c.auth.signOut()}catch(error){status('退出失败：'+error.message)}
+  userLabel.textContent='未登录';cover.style.display='grid';
+ });
+ status('独立登录模块已启动。请输入账号密码后点击登录。');
+ (async function(){
+  try{
+   status('正在检查登录状态…');
+   const c=await getClient();
+   const result=await c.auth.getSession();
+   if(result.error)throw result.error;
+   if(result.data&&result.data.session)await enter(result.data.session.user);
+   else status('登录模块已就绪。请输入账号密码后点击登录。');
+  }catch(error){
+   status('登录服务暂未就绪：'+(error&&error.message?error.message:String(error))+'。仍可点击登录重试。');
+  }
+ })();
+})();
+</script>
+
 <script>
 const STORE_KEY='gzt_business_records_v1';
 const INVENTORY_KEY='gzt_lingxing_inventory_v1';
@@ -76,94 +173,6 @@ view.addEventListener('click',function(e){if(e.target.id==='previewInventory'){c
 document.getElementById('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-page]');if(b)render(b.dataset.page)});
 view.addEventListener('click',e=>{const a=e.target.closest('[data-go]');if(a){e.preventDefault();render(a.dataset.go)}});
 
-// Supabase Auth: load asynchronously so a slow CDN never freezes the login form.
-const SUPABASE_URL='https://oruslwfowunaiamepuzb.supabase.co';
-const SUPABASE_PUBLISHABLE_KEY='sb_publishable_kRHnt9NYyeAwzwWxHc_6pA_2CHr0fi4';
-const loginCover=document.getElementById('loginCover');
-const loginForm=document.getElementById('loginForm');
-const loginMessage=document.getElementById('loginMessage');
-const loginButton=document.getElementById('loginButton');
-let supabaseClient=null;
-let sdkPromise=null;
-function loadSupabase(){
- if(window.supabase&&typeof window.supabase.createClient==='function')return Promise.resolve(window.supabase);
- if(sdkPromise)return sdkPromise;
- sdkPromise=new Promise((resolve,reject)=>{
-  const urls=['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js','https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.js'];
-  let index=0;
-  const tryNext=()=>{
-   if(index>=urls.length){reject(new Error('登录组件加载失败，请检查网络后重试。'));return}
-   const script=document.createElement('script');script.src=urls[index++];script.async=true;
-   const timeout=setTimeout(()=>{script.remove();tryNext()},10000);
-   script.onload=()=>{clearTimeout(timeout);if(window.supabase&&typeof window.supabase.createClient==='function')resolve(window.supabase);else tryNext()};
-   script.onerror=()=>{clearTimeout(timeout);script.remove();tryNext()};
-   document.head.appendChild(script);
-  };
-  tryNext();
- });
- return sdkPromise;
-}
-async function ensureClient(){
- if(supabaseClient)return supabaseClient;
- const sdk=await loadSupabase();
- supabaseClient=sdk.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
- return supabaseClient;
-}
-async function verifyMembership(user){
- const client=await ensureClient();
- const {data,error}=await client.from('memberships').select('org_id,role').eq('user_id',user.id).maybeSingle();
- if(error)throw error;
- if(!data)throw new Error('账号已登录，但尚未加入公司组织。');
- return data;
-}
-async function showAuthenticated(user,membership){
- document.getElementById('userEmail').textContent=user.email+' · '+membership.role;
- loginCover.style.display='none';
-}
-loginForm.addEventListener('submit',async e=>{
- e.preventDefault();
- if(loginButton.disabled)return;
- const emailInput=document.getElementById('loginEmail');
- const passwordInput=document.getElementById('loginPassword');
- const email=emailInput.value.trim();
- if(!email){loginMessage.textContent='请先输入登录邮箱。';emailInput.focus();return}
- if(!/^\S+@\S+\.\S+$/.test(email)){loginMessage.textContent='邮箱格式不正确，请检查后再试。';emailInput.focus();return}
- if(!passwordInput.value){loginMessage.textContent='请先输入登录密码。';passwordInput.focus();return}
- loginButton.disabled=true;loginButton.textContent='正在连接…';
- loginMessage.textContent='第 1 步：正在连接登录服务…';
- let loginStage='连接 Supabase';
- try{
-  const client=await Promise.race([ensureClient(),new Promise((_,reject)=>setTimeout(()=>reject(new Error('连接登录服务超时（20秒）。请检查网络，或稍后重试。')),20000))]);
-  loginStage='验证邮箱和密码';
-  loginButton.textContent='正在验证账号…';
-  loginMessage.textContent='第 2 步：正在验证邮箱和密码…';
-  const authResult=await Promise.race([client.auth.signInWithPassword({email,password}),new Promise((_,reject)=>setTimeout(()=>reject(new Error('账号验证超时（20秒）。请检查网络后重试。')),20000))]);
-  const {data,error}=authResult;
-  if(error)throw error;
-  if(!data||!data.user)throw new Error('认证服务未返回用户信息，请重试。');
-  loginStage='核对公司组织权限';
-  loginMessage.textContent='第 3 步：账号验证成功，正在核对公司权限…';
-  const membership=await Promise.race([verifyMembership(data.user),new Promise((_,reject)=>setTimeout(()=>reject(new Error('公司权限查询超时（20秒）。账号可能已验证成功，请联系管理员检查组织成员记录。')),20000))]);
-  await showAuthenticated(data.user,membership);
- }catch(err){
-  console.error('GZT login failed at: '+loginStage,err);
-  loginMessage.textContent='未能进入后台（'+loginStage+'）：'+(err&&err.message?err.message:String(err));
- }finally{loginButton.disabled=false;loginButton.textContent='登录工作台'}
-});
-document.getElementById('logoutButton').addEventListener('click',async()=>{
- try{const client=await ensureClient();await client.auth.signOut()}catch(err){loginMessage.textContent='退出失败：'+err.message}
- document.getElementById('userEmail').textContent='未登录';loginCover.style.display='grid';
-});
-(async()=>{
- try{
-  const client=await ensureClient();
-  const {data,error}=await client.auth.getSession();
-  if(error)throw error;
-  if(data.session){const m=await verifyMembership(data.session.user);await showAuthenticated(data.session.user,m)}
- }catch(err){
-  loginMessage.textContent='登录服务尚未就绪：'+(err&&err.message?err.message:String(err))+'。你仍可填写账号后点击登录重试。';
- }
-})();
 render('dashboard');
 loginMessage.textContent='页面脚本已就绪。请输入账号密码后点击“登录工作台”。';
 </script></body></html>
