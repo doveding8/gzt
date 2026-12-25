@@ -127,7 +127,7 @@ loginForm.addEventListener('submit',async e=>{
  const passwordInput=document.getElementById('loginPassword');
  const email=emailInput.value.trim();
  if(!email){loginMessage.textContent='请先输入登录邮箱。';emailInput.focus();return}
- if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)){loginMessage.textContent='邮箱格式不正确，请检查后再试。';emailInput.focus();return}
+ if(!/^\S+@\S+\.\S+$/.test(email)){loginMessage.textContent='邮箱格式不正确，请检查后再试。';emailInput.focus();return}
  if(!passwordInput.value){loginMessage.textContent='请先输入登录密码。';passwordInput.focus();return}
  loginButton.disabled=true;loginButton.textContent='正在连接…';
  loginMessage.textContent='第 1 步：正在连接登录服务…';
