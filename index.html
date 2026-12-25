@@ -20,7 +20,7 @@
 <button data-page="operation">🚦 运营中心</button><button data-page="supply">📦 供应链中心</button><button data-page="product">💡 产品中心</button><button data-page="finance">💰 财务中心</button><button data-page="team">🤝 协同中心</button><button data-page="knowledge">📚 知识中心</button><button data-page="ai">🤖 AI 中心</button>
 </nav></aside>
 <main class="main"><header class="topbar"><div class="crumb">工作台　/　<span id="crumb">经营驾驶舱</span></div><div class="user"><span id="userEmail">未登录</span>　<button class="btn secondary" id="logoutButton" style="padding:6px 10px">退出</button></div></header><section class="content" id="view"></section></main></div>
-<div class="login-cover" id="loginCover"><div class="login-box"><div style="font-size:30px">🏠</div><h2>智能经营工作台</h2><p>企业后台 · Supabase 安全登录</p><form id="loginForm"><div class="field"><label>登录邮箱</label><input id="loginEmail" type="email" autocomplete="username" required placeholder="请输入邮箱"></div><div class="field" style="margin-top:12px"><label>登录密码</label><input id="loginPassword" type="password" autocomplete="current-password" required placeholder="请输入密码"></div><button class="btn" id="loginButton" type="submit">登录工作台</button><div id="loginMessage" class="legend" style="margin-top:12px">使用你在 Supabase Authentication 中创建的账号。</div></form></div></div>
+<div class="login-cover" id="loginCover"><div class="login-box"><div style="font-size:30px">🏠</div><h2>智能经营工作台</h2><p>企业后台 · Supabase 安全登录</p><form id="loginForm"><div class="field"><label>登录邮箱</label><input id="loginEmail" type="email" autocomplete="username" required placeholder="请输入邮箱"></div><div class="field" style="margin-top:12px"><label>登录密码</label><input id="loginPassword" type="password" autocomplete="current-password" required placeholder="请输入密码"></div><button class="btn" id="loginButton" type="submit">登录工作台</button><div id="loginMessage" class="legend" style="margin-top:12px">使用你在 Supabase Authentication 中创建的账号。<br>登录诊断版：2026.12.26-B</div></form></div></div>
 <script>
 const STORE_KEY='gzt_business_records_v1';
 const INVENTORY_KEY='gzt_lingxing_inventory_v1';
@@ -120,17 +120,24 @@ loginForm.addEventListener('submit',async e=>{
  e.preventDefault();
  if(loginButton.disabled)return;
  loginButton.disabled=true;loginButton.textContent='正在连接…';
- loginMessage.textContent='正在连接登录服务，请稍候…';
+ loginMessage.textContent='第 1 步：正在连接登录服务…';
+ let loginStage='连接 Supabase';
  try{
-  const client=await ensureClient();
+  const client=await Promise.race([ensureClient(),new Promise((_,reject)=>setTimeout(()=>reject(new Error('连接登录服务超时（20秒）。请检查网络，或稍后重试。')),20000))]);
+  loginStage='验证邮箱和密码';
   loginButton.textContent='正在验证账号…';
-  const {data,error}=await client.auth.signInWithPassword({email:document.getElementById('loginEmail').value.trim(),password:document.getElementById('loginPassword').value});
+  loginMessage.textContent='第 2 步：正在验证邮箱和密码…';
+  const authResult=await Promise.race([client.auth.signInWithPassword({email:document.getElementById('loginEmail').value.trim(),password:document.getElementById('loginPassword').value}),new Promise((_,reject)=>setTimeout(()=>reject(new Error('账号验证超时（20秒）。请检查网络后重试。')),20000))]);
+  const {data,error}=authResult;
   if(error)throw error;
-  const membership=await verifyMembership(data.user);
+  if(!data||!data.user)throw new Error('认证服务未返回用户信息，请重试。');
+  loginStage='核对公司组织权限';
+  loginMessage.textContent='第 3 步：账号验证成功，正在核对公司权限…';
+  const membership=await Promise.race([verifyMembership(data.user),new Promise((_,reject)=>setTimeout(()=>reject(new Error('公司权限查询超时（20秒）。账号可能已验证成功，请联系管理员检查组织成员记录。')),20000))]);
   await showAuthenticated(data.user,membership);
  }catch(err){
-  if(supabaseClient){try{await supabaseClient.auth.signOut()}catch(signOutError){}}
-  loginMessage.textContent='登录未完成：'+(err&&err.message?err.message:String(err));
+  console.error('GZT login failed at: '+loginStage,err);
+  loginMessage.textContent='未能进入后台（'+loginStage+'）：'+(err&&err.message?err.message:String(err));
  }finally{loginButton.disabled=false;loginButton.textContent='登录工作台'}
 });
 document.getElementById('logoutButton').addEventListener('click',async()=>{
