@@ -108,6 +108,14 @@ async function showAuthenticated(user,membership){
  document.getElementById('userEmail').textContent=user.email+' · '+membership.role;
  loginCover.style.display='none';
 }
+loginButton.addEventListener('click',()=>{
+ const emailInput=document.getElementById('loginEmail');
+ const passwordInput=document.getElementById('loginPassword');
+ if(!emailInput.value.trim()){loginMessage.textContent='请先输入登录邮箱。';emailInput.focus();return}
+ if(!emailInput.checkValidity()){loginMessage.textContent='邮箱格式不正确，请检查后再试。';emailInput.focus();return}
+ if(!passwordInput.value){loginMessage.textContent='请先输入登录密码。';passwordInput.focus();return}
+ loginMessage.textContent='已点击登录，正在启动安全连接…';
+});
 loginForm.addEventListener('submit',async e=>{
  e.preventDefault();
  if(loginButton.disabled)return;
