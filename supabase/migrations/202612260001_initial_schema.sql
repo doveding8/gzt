@@ -113,7 +113,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = public
+set search_path = ''
 as $$
   select exists (
     select 1 from public.memberships m
@@ -126,7 +126,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = public
+set search_path = ''
 as $$
   select exists (
     select 1 from public.memberships m
@@ -163,7 +163,11 @@ using (id = auth.uid());
 drop policy if exists "users update own profile" on public.profiles;
 create policy "users update own profile"
 on public.profiles for update to authenticated
-using (id = auth.uid()) with check (id = auth.uid());
+using (id = (select auth.uid())) with check (id = (select auth.uid()));
+
+-- Only allow a signed-in user to edit their display name, never their account ID.
+revoke update on public.profiles from anon, authenticated;
+grant update (display_name) on public.profiles to authenticated;
 
 drop policy if exists "members read own membership" on public.memberships;
 create policy "members read own membership"
@@ -227,3 +231,38 @@ drop policy if exists "admins read audit logs" on public.audit_logs;
 create policy "admins read audit logs"
 on public.audit_logs for select to authenticated
 using (public.has_org_role(org_id, array['owner','admin']));
+
+
+-- Create a profile automatically whenever a user signs up.
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.profiles (id, display_name)
+  values (
+    new.id,
+    coalesce(new.raw_user_meta_data ->> 'full_name', new.email)
+  )
+  on conflict (id) do nothing;
+  return new;
+end;
+$$;
+
+revoke all on function public.handle_new_user() from public;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- Explicit API privileges; row-level security policies above still control each row.
+grant usage on schema public to authenticated;
+grant select on public.organizations, public.profiles, public.memberships,
+  public.import_batches, public.inventory_snapshots, public.sales_daily,
+  public.profit_daily, public.audit_logs to authenticated;
+grant insert on public.import_batches, public.inventory_snapshots to authenticated;
+grant update on public.inventory_snapshots to authenticated;
+grant insert, update, delete on public.sales_daily, public.profit_daily to authenticated;
