@@ -11,6 +11,7 @@
 @media(max-width:900px){.sidebar{width:205px}.content{padding:20px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.panel-grid{grid-template-columns:1fr}.module-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.app{display:block}.sidebar{width:100%;padding:12px;position:sticky;top:0;z-index:5}.brand{padding:4px 8px 10px;font-size:16px}.brand small,.nav-label{display:none}.nav{display:flex;overflow-x:auto;gap:5px}.nav button{white-space:nowrap;width:auto;padding:7px 10px;font-size:12px}.topbar{height:48px;padding:0 16px}.content{padding:17px 14px}.heading h1{font-size:20px}.grid{gap:9px}.card{padding:13px}.metric{font-size:22px}.module-grid{grid-template-columns:1fr 1fr}.bottom-grid{grid-template-columns:1fr}.demo{font-size:10px}}
 </style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body><div class="app">
 <aside class="sidebar"><div class="brand">🏠 智能经营工作台<small>SMART BUSINESS OS</small></div><nav class="nav" id="nav">
@@ -18,8 +19,8 @@
 <button class="active" data-page="dashboard">📊 经营驾驶舱</button><button data-page="data">📝 经营数据录入</button><button data-page="inventory">📦 库存预警</button>
 <button data-page="operation">🚦 运营中心</button><button data-page="supply">📦 供应链中心</button><button data-page="product">💡 产品中心</button><button data-page="finance">💰 财务中心</button><button data-page="team">🤝 协同中心</button><button data-page="knowledge">📚 知识中心</button><button data-page="ai">🤖 AI 中心</button>
 </nav></aside>
-<main class="main"><header class="topbar"><div class="crumb">工作台　/　<span id="crumb">经营驾驶舱</span></div><div class="user">管理员　●</div></header><section class="content" id="view"></section></main></div>
-<div class="login-cover" id="loginCover"><div class="login-box"><div style="font-size:30px">🏠</div><h2>智能经营工作台</h2><p>企业经营管理系统 · 第一阶段体验版</p><div class="notice">当前为前端原型体验入口，不是真正的账号认证系统。数据保存在当前浏览器，清理浏览器数据可能导致记录丢失；请勿录入敏感信息。</div><button class="btn" id="enterDemo">进入工作台</button></div></div>
+<main class="main"><header class="topbar"><div class="crumb">工作台　/　<span id="crumb">经营驾驶舱</span></div><div class="user"><span id="userEmail">未登录</span>　<button class="btn secondary" id="logoutButton" style="padding:6px 10px">退出</button></div></header><section class="content" id="view"></section></main></div>
+<div class="login-cover" id="loginCover"><div class="login-box"><div style="font-size:30px">🏠</div><h2>智能经营工作台</h2><p>企业后台 · Supabase 安全登录</p><form id="loginForm"><div class="field"><label>登录邮箱</label><input id="loginEmail" type="email" autocomplete="username" required placeholder="请输入邮箱"></div><div class="field" style="margin-top:12px"><label>登录密码</label><input id="loginPassword" type="password" autocomplete="current-password" required placeholder="请输入密码"></div><button class="btn" id="loginButton" type="submit">登录工作台</button><div id="loginMessage" class="legend" style="margin-top:12px">使用你在 Supabase Authentication 中创建的账号。</div></form></div></div>
 <script>
 const STORE_KEY='gzt_business_records_v1';
 const INVENTORY_KEY='gzt_lingxing_inventory_v1';
@@ -57,10 +58,46 @@ if(!body)body='<tr><td colspan="7" class="empty">暂无记录，请先录入每�
 return '<div class="heading"><div><h1>经营数据录入</h1><div class="sub">先从每日销售与费用开始，保存后可在此查看记录。</div></div><span class="demo">仅保存在当前浏览器</span></div><div class="notice">本版本为本地试用：数据不会同步到其他手机或电脑，也没有云端备份。正式使用前需要开发安全的后台、账号权限和数据库，请勿录入敏感信息。</div><div class="card"><div class="panel-title">新增每日经营记录</div><form id="recordForm"><div class="form-grid"><div class="field"><label>业务日期</label><input type="date" name="date" required value="'+new Date().toISOString().slice(0,10)+'"></div><div class="field"><label>店铺 / 站点</label><input name="store" placeholder="例如：Amazon US" required></div><div class="field"><label>销售额（人民币）</label><input name="sales" type="number" min="0" step="0.01" placeholder="0.00" required></div><div class="field"><label>订单量</label><input name="orders" type="number" min="0" step="1" placeholder="0" required></div><div class="field"><label>当日费用（人民币）</label><input name="expenses" type="number" min="0" step="0.01" placeholder="广告、物流等费用合计"></div><div class="field"><label>备注</label><input name="note" placeholder="产品、异常或说明"></div></div><div class="actions"><button class="btn" type="submit">保存经营记录</button><button class="btn secondary" type="reset">清空表单</button></div></form></div><div class="card" style="margin-top:16px"><div class="panel-title">已录入记录（'+rows.length+'）</div><div class="table-wrap"><table class="table"><thead><tr><th>日期</th><th>店铺</th><th>销售额</th><th>订单</th><th>费用</th><th>备注</th><th>操作</th></tr></thead><tbody>'+body+'</tbody></table></div><div class="actions"><button class="btn secondary" id="exportCsv" '+(rows.length?'':'disabled')+'>导出 CSV</button></div></div>';
 }
 function render(key){const p=pages[key]||pages.dashboard;document.getElementById('crumb').textContent=p.title;document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===key));if(key==='dashboard'){view.innerHTML=dashboard();}else if(key==='data'){view.innerHTML=dataPage();}else if(key==='inventory'){view.innerHTML=inventoryPage();}else{view.innerHTML=`<div class="heading"><div><h1>${p.title}</h1><div class="sub">${p.desc}</div></div><span class="demo">框架已建立 · 功能待开发</span></div><div class="module-grid">${p.items.map((m,i)=>`<div class="card module" data-module="${m[1]}"><div class="module-icon">${m[0]}</div><h3>${m[1]}</h3><p>${m[2]}</p></div>`).join('')}</div><div class="card" style="margin-top:16px"><div class="panel-title">模块说明</div><div class="placeholder">此模块已纳入工作台架构。下一阶段将逐项开发数据字段、业务流程、分析看板和权限。</div></div>`;} }
-document.getElementById('enterDemo').addEventListener('click',function(){document.getElementById('loginCover').remove()});
+
 view.addEventListener('submit',function(e){if(e.target.id!=='recordForm')return;e.preventDefault();const fd=new FormData(e.target);const r=Object.fromEntries(fd.entries());r.id=String(Date.now())+Math.random().toString(16).slice(2);r.sales=Number(r.sales||0);r.orders=Number(r.orders||0);r.expenses=Number(r.expenses||0);const all=getRecords();all.push(r);saveRecords(all);render('data')});
 view.addEventListener('click',function(e){if(e.target.id==='previewInventory'){const file=document.getElementById('inventoryFile').files[0];const msg=document.getElementById('inventoryMessage');if(!file){msg.textContent='请先选择领星导出的 CSV 文件。';return}const reader=new FileReader();reader.onload=function(){try{let txt=new TextDecoder('utf-8').decode(reader.result);if(txt.includes('\ufffd'))txt=new TextDecoder('gb18030').decode(reader.result);inventoryPreview=mapInventoryCSV(txt);document.getElementById('importInventory').disabled=!inventoryPreview.length;msg.textContent='识别成功：'+inventoryPreview.length+' 条 SKU。请检查预览后确认导入。';document.getElementById('inventoryPreview').innerHTML='<table class="table"><thead><tr><th>SKU</th><th>ASIN</th><th>可售</th><th>预留</th><th>在途</th><th>近30天销量</th></tr></thead><tbody>'+inventoryPreview.slice(0,10).map(x=>'<tr><td>'+escapeHtml(x.sku)+'</td><td>'+escapeHtml(x.asin)+'</td><td>'+x.available+'</td><td>'+x.reserved+'</td><td>'+x.inbound+'</td><td>'+x.sales30+'</td></tr>').join('')+'</tbody></table>'+(inventoryPreview.length>10?'<div class="legend">仅预览前10条，确认后导入全部。</div>':'')}catch(err){inventoryPreview=[];document.getElementById('importInventory').disabled=true;msg.textContent='读取失败：'+err.message}};reader.readAsArrayBuffer(file);return}if(e.target.id==='importInventory'){if(!inventoryPreview.length)return;localStorage.setItem(INVENTORY_KEY,JSON.stringify(inventoryPreview));inventoryPreview=[];render('inventory');return}if(e.target.id==='downloadInventoryTemplate'){const csv='\ufeffSKU,ASIN,商品名称,站点,仓库,可售库存,预留库存,在途数量,近7天销量,近30天销量\nEXAMPLE-SKU,B0XXXXXXXX,示例商品,US,FBA,100,5,50,20,80';const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));a.download='领星库存导入字段模板.csv';a.click();URL.revokeObjectURL(a.href);return}const d=e.target.closest('[data-delete]');if(d){saveRecords(getRecords().filter(function(r){return r.id!==d.dataset.delete}));render('data');return}if(e.target.id==='exportCsv'){const rows=getRecords();const cols=['date','store','sales','orders','expenses','note'];const csv='\ufeff'+[cols.join(','),...rows.map(function(r){return cols.map(function(k){return '"'+String(r[k]||'').replace(/"/g,'""')+'"'}).join(',')})].join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));a.download='经营数据.csv';a.click();URL.revokeObjectURL(a.href)}});
 document.getElementById('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-page]');if(b)render(b.dataset.page)});
 view.addEventListener('click',e=>{const a=e.target.closest('[data-go]');if(a){e.preventDefault();render(a.dataset.go)}});
+
+// Supabase Auth: only the public publishable key is used in this browser page.
+const SUPABASE_URL='https://oruslwfowunaiamepuzb.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY='sb_publishable_kRHnt9NYyeAwzwWxHc_6pA_2CHr0fi4';
+const supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
+const loginCover=document.getElementById('loginCover');
+const loginForm=document.getElementById('loginForm');
+const loginMessage=document.getElementById('loginMessage');
+async function verifyMembership(user){
+ const {data,error}=await supabaseClient.from('memberships').select('org_id,role').eq('user_id',user.id).maybeSingle();
+ if(error) throw error;
+ if(!data) throw new Error('账号已登录，但尚未加入公司组织。');
+ return data;
+}
+async function showAuthenticated(user,membership){
+ document.getElementById('userEmail').textContent=user.email+' · '+membership.role;
+ loginCover.style.display='none';
+}
+loginForm.addEventListener('submit',async e=>{
+ e.preventDefault();const btn=document.getElementById('loginButton');btn.disabled=true;btn.textContent='正在登录…';loginMessage.textContent='';
+ try{
+  const {data,error}=await supabaseClient.auth.signInWithPassword({email:document.getElementById('loginEmail').value.trim(),password:document.getElementById('loginPassword').value});
+  if(error) throw error;
+  const membership=await verifyMembership(data.user);await showAuthenticated(data.user,membership);
+ }catch(err){await supabaseClient.auth.signOut();loginMessage.textContent='登录未完成：'+(err.message||'请检查邮箱、密码或管理员权限。')}
+ finally{btn.disabled=false;btn.textContent='登录工作台'}
+});
+document.getElementById('logoutButton').addEventListener('click',async()=>{
+ await supabaseClient.auth.signOut();document.getElementById('userEmail').textContent='未登录';loginCover.style.display='grid';
+});
+(async()=>{
+ const {data,error}=await supabaseClient.auth.getSession();
+ if(error){loginMessage.textContent='无法读取登录状态：'+error.message;return}
+ if(data.session){try{const m=await verifyMembership(data.session.user);await showAuthenticated(data.session.user,m)}catch(err){loginMessage.textContent=err.message;await supabaseClient.auth.signOut()}}
+})();
+supabaseClient.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){loginCover.style.display='grid';document.getElementById('userEmail').textContent='未登录'}});
 render('dashboard');
 </script></body></html>
