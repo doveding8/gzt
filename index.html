@@ -22,6 +22,18 @@
 <main class="main"><header class="topbar"><div class="crumb">工作台　/　<span id="crumb">经营驾驶舱</span></div><div class="user"><span id="userEmail">未登录</span>　<button class="btn secondary" id="logoutButton" style="padding:6px 10px">退出</button></div></header><section class="content" id="view"></section></main></div>
 <div class="login-cover" id="loginCover"><div class="login-box"><div style="font-size:30px">🏠</div><h2>智能经营工作台</h2><p>企业后台 · Supabase 安全登录</p><form id="loginForm" novalidate><div class="field"><label>登录邮箱</label><input id="loginEmail" type="email" autocomplete="username" required placeholder="请输入邮箱"></div><div class="field" style="margin-top:12px"><label>登录密码</label><input id="loginPassword" type="password" autocomplete="current-password" required placeholder="请输入密码"></div><button class="btn" id="loginButton" type="submit">登录工作台</button><div id="loginMessage" class="legend" style="margin-top:12px">使用你在 Supabase Authentication 中创建的账号。<br>登录诊断版：2026.12.26-B</div></form></div></div>
 <script>
+(function(){
+ const box=document.getElementById('loginMessage');
+ if(box)box.textContent='页面基础脚本已启动，正在检查登录模块…';
+ window.addEventListener('error',function(e){
+  if(box)box.textContent='页面脚本运行错误：'+(e.message||'未知错误')+'（请把这行提示发给我）';
+ });
+ window.addEventListener('unhandledrejection',function(e){
+  if(box)box.textContent='页面初始化异常：'+(e.reason&&e.reason.message?e.reason.message:String(e.reason))+'（请把这行提示发给我）';
+ });
+})();
+</script>
+<script>
 const STORE_KEY='gzt_business_records_v1';
 const INVENTORY_KEY='gzt_lingxing_inventory_v1';
 let inventoryPreview=[];
