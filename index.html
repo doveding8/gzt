@@ -92,7 +92,7 @@
   if(busy)return;
   const email=emailInput.value.trim(),password=passwordInput.value;
   if(!email){status('请先输入登录邮箱。');emailInput.focus();return}
-  if(!/^\\S+@\\S+\\.\\S+$/.test(email)){status('邮箱格式不正确，请检查后再试。');emailInput.focus();return}
+  if(!/^\S+@\S+\.\S+$/.test(email)){status('邮箱格式不正确，请检查后再试。');emailInput.focus();return}
   if(!password){status('请先输入登录密码。');passwordInput.focus();return}
   busy=true;button.disabled=true;button.textContent='正在连接…';
   status('正在连接登录服务…');
