@@ -200,6 +200,7 @@ return '<div class="heading"><div><h1>经营数据录入</h1><div class="sub">�
 let currentPage='dashboard';
 function render(key){try{if(!pages[key])key='dashboard';currentPage=key;const p=pages[key];document.getElementById('crumb').textContent=p.title;document.querySelectorAll('#nav [data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===key));if(key==='dashboard'){view.innerHTML=dashboard();}else if(key==='data'){view.innerHTML=dataPage();}else if(key==='inventory'){view.innerHTML=inventoryPage();}else{view.innerHTML=`<div class="heading"><div><h1>${p.title}</h1><div class="sub">${p.desc}</div></div><span class="demo">框架已建立 · 功能待开发</span></div><div class="module-grid">${p.items.map((m,i)=>`<div class="card module" data-module="${m[1]}"><div class="module-icon">${m[0]}</div><h3>${m[1]}</h3><p>${m[2]}</p></div>`).join('')}</div><div class="card" style="margin-top:16px"><div class="panel-title">模块说明</div><div class="placeholder">此模块已纳入工作台架构。下一阶段将逐项开发数据字段、业务流程、分析看板和权限。</div></div>`;} }catch(error){view.innerHTML='<div class="notice">页面打开失败：'+escapeHtml(error&&error.message?error.message:String(error))+'</div>';}}
 window.gztNavigate=function(key){if(!pages[key])return;history.pushState(null,'','?page='+encodeURIComponent(key));render(key);if(key==='data'&&typeof loadCloudRecords==='function')loadCloudRecords();};
+if(window.__gztPendingPage){const pending=window.__gztPendingPage;window.__gztPendingPage=null;window.gztNavigate(pending);}
 
 view.addEventListener('submit',async function(e){if(e.target.id!=='recordForm')return;e.preventDefault();const fd=new FormData(e.target);const r=Object.fromEntries(fd.entries());r.sales=Number(r.sales||0);r.orders=Number(r.orders||0);r.expenses=Number(r.expenses||0);if(!window.gztSupabase||!window.gztOrgId){alert('云端尚未连接，请重新登录后再保存。');return}const submit=e.target.querySelector('button[type="submit"]');if(submit){submit.disabled=true;submit.textContent='正在保存…'}try{const result=await window.gztSupabase.from('business_entries').insert({org_id:window.gztOrgId,entry_date:r.date,store_name:r.store,sales_amount:r.sales,order_count:r.orders,expenses:r.expenses,note:r.note||''}).select('id,entry_date,store_name,sales_amount,order_count,expenses,note').single();if(result.error)throw result.error;cloudRecords.unshift(mapCloudEntry(result.data));cloudStatus='云端保存成功';render('data')}catch(error){alert('保存失败：'+(error.message||String(error)))}finally{if(submit){submit.disabled=false;submit.textContent='保存经营记录'}}});
 view.addEventListener('click',function(e){if(e.target.id==='previewInventory'){const file=document.getElementById('inventoryFile').files[0];const msg=document.getElementById('inventoryMessage');if(!file){msg.textContent='请先选择领星导出的 CSV 文件。';return}const reader=new FileReader();reader.onload=function(){try{let txt=new TextDecoder('utf-8').decode(reader.result);if(txt.includes('\ufffd'))txt=new TextDecoder('gb18030').decode(reader.result);inventoryPreview=mapInventoryCSV(txt);document.getElementById('importInventory').disabled=!inventoryPreview.length;msg.textContent='识别成功：'+inventoryPreview.length+' 条 SKU。请检查预览后确认导入。';document.getElementById('inventoryPreview').innerHTML='<table class="table"><thead><tr><th>SKU</th><th>ASIN</th><th>可售</th><th>预留</th><th>在途</th><th>近30天销量</th></tr></thead><tbody>'+inventoryPreview.slice(0,10).map(x=>'<tr><td>'+escapeHtml(x.sku)+'</td><td>'+escapeHtml(x.asin)+'</td><td>'+x.available+'</td><td>'+x.reserved+'</td><td>'+x.inbound+'</td><td>'+x.sales30+'</td></tr>').join('')+'</tbody></table>'+(inventoryPreview.length>10?'<div class="legend">仅预览前10条，确认后导入全部。</div>':'')}catch(err){inventoryPreview=[];document.getElementById('importInventory').disabled=true;msg.textContent='读取失败：'+err.message}};reader.readAsArrayBuffer(file);return}if(e.target.id==='importInventory'){if(!inventoryPreview.length)return;localStorage.setItem(INVENTORY_KEY,JSON.stringify(inventoryPreview));inventoryPreview=[];render('inventory');return}if(e.target.id==='downloadInventoryTemplate'){const csv='\ufeffSKU,ASIN,商品名称,站点,仓库,可售库存,预留库存,在途数量,近7天销量,近30天销量\nEXAMPLE-SKU,B0XXXXXXXX,示例商品,US,FBA,100,5,50,20,80';const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));a.download='领星库存导入字段模板.csv';a.click();URL.revokeObjectURL(a.href);return}const d=e.target.closest('[data-delete]');if(d){if(!window.gztSupabase){alert('云端未连接，请重新登录。');return}if(!confirm('确定删除这条云端经营记录吗？'))return;window.gztSupabase.from('business_entries').delete().eq('id',d.dataset.delete).eq('org_id',window.gztOrgId).then(function(result){if(result.error){alert('删除失败：'+result.error.message);return}cloudRecords=cloudRecords.filter(function(r){return r.id!==d.dataset.delete});render('data')});return}if(e.target.id==='exportCsv'){const rows=cloudRecords;const cols=['date','store','sales','orders','expenses','note'];const csv='\ufeff'+[cols.join(','),...rows.map(function(r){return cols.map(function(k){return '"'+String(r[k]||'').replace(/"/g,'""')+'"'}).join(',')})].join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));a.download='经营数据.csv';a.click();URL.revokeObjectURL(a.href)}});
@@ -231,11 +232,25 @@ if(window.gztOrgId&&firstPage==='data')loadCloudRecords();
   event.stopPropagation();
   if(typeof window.gztNavigate==='function'){
    window.gztNavigate(key);
-  }else{
-   const url=new URL(window.location.href);
-   url.searchParams.set('page',key);
-   window.location.assign(url.toString());
+   return;
   }
+  // 不再整页跳转：整页刷新会重新弹出登录层并可能丢失当前页面状态
+  window.__gztPendingPage=key;
+  const view=document.getElementById('view');
+  if(view)view.innerHTML='<div class="notice">页面正在初始化，请稍候…</div>';
+  let attempts=0;
+  const retry=()=>{
+   if(typeof window.gztNavigate==='function'){
+    const pending=window.__gztPendingPage;
+    window.__gztPendingPage=null;
+    window.gztNavigate(pending);
+   }else if(++attempts<30){
+    setTimeout(retry,200);
+   }else if(view){
+    view.innerHTML='<div class="notice">页面脚本初始化失败，已阻止重新加载登录窗口。请稍后重试。</div>';
+   }
+  };
+  setTimeout(retry,200);
  },true);
 })();
 </script></body></html>
