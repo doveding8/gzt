@@ -218,4 +218,24 @@ view.addEventListener('click',e=>{const a=e.target.closest('[data-go]');if(a){e.
 const firstPage=new URLSearchParams(location.search).get('page')||'dashboard';
 render(firstPage);
 if(window.gztOrgId&&firstPage==='data')loadCloudRecords();
+</script>
+<script>
+// 独立导航兜底：在捕获阶段处理导航点击，避免主导航监听器失效
+(function(){
+ document.addEventListener('click',function(event){
+  const link=event.target&&event.target.closest?event.target.closest('#nav a[data-page]'):null;
+  if(!link)return;
+  const key=link.getAttribute('data-page');
+  if(!key)return;
+  event.preventDefault();
+  event.stopPropagation();
+  if(typeof window.gztNavigate==='function'){
+   window.gztNavigate(key);
+  }else{
+   const url=new URL(window.location.href);
+   url.searchParams.set('page',key);
+   window.location.assign(url.toString());
+  }
+ },true);
+})();
 </script></body></html>
