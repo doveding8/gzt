@@ -171,7 +171,7 @@ async function loadCloudRecords(){
  }
  if(typeof render==='function'&&currentPage==='data')render('data');
 }
-window.gztOnAuthReady=async function(){const requested=new URLSearchParams(location.search).get('page')||currentPage||'dashboard';render(requested);if(requested==='data')await loadCloudRecords();};
+window.gztOnAuthReady=async function(){const requested=new URLSearchParams(location.search).get('page')||currentPage||'dashboard';render(requested);await loadCloudRecords();render(requested);};
 window.gztOnLogout=function(){cloudRecords=[];cloudStatus='等待登录';if(typeof render==='function')render('dashboard');history.replaceState(null,'',location.pathname);};
 function escapeHtml(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 const pages={
@@ -186,11 +186,21 @@ knowledge:{title:'知识中心',desc:'沉淀公司制度、业务SOP、经营规
 ai:{title:'AI 中心',desc:'把重复分析和标准流程逐步交给 AI 助手与自动化任务。',items:[['🤖','AI 员工','经营分析、运营助理与采购助理'],['🧰','Skill 技能库','可复用的业务分析技能'],['⚡','自动化任务','定时报告、异常提醒与流程触发'],['🗂️','AI 工作记录','任务输入、执行结果与人工确认']]}
 };
 const view=document.getElementById('view');
-function dashboard(){return `<div class="heading"><div><h1>经营驾驶舱</h1><div class="sub">欢迎回来，这里是企业经营总览。</div></div><span class="demo">演示界面 · 暂无真实业务数据</span></div>
-<div class="grid">${[['销售额','¥ 0.00','待接入订单数据'],['订单量','0','待接入店铺数据'],['毛利率','—','待接入成本数据'],['广告 ACOS','—','待接入广告数据']].map(x=>`<div class="card"><div class="metric-label">${x[0]}</div><div class="metric">${x[1]}</div><div class="legend">${x[2]}</div></div>`).join('')}</div>
-<div class="panel-grid"><div class="card"><div class="panel-title">经营趋势</div><div class="bars">${[35,52,44,68,56,82,62].map((v,i)=>`<div class="bar-wrap"><div class="bar" style="height:${v}%"></div><span>${['周一','周二','周三','周四','周五','周六','周日'][i]}</span></div>`).join('')}</div><div class="legend">示意图表：接入数据后展示销售、利润和订单趋势。</div></div>
-<div class="card"><div class="panel-title">经营风险提醒</div><div class="status-list"><div class="status"><span>库存预警</span><span class="pill warn">待接入数据</span></div><div class="status"><span>广告异常</span><span class="pill warn">待接入数据</span></div><div class="status"><span>利润异常</span><span class="pill warn">待接入数据</span></div><div class="status"><span>Listing 异常</span><span class="pill warn">待接入数据</span></div></div></div></div>
-<div class="bottom-grid"><div class="card"><div class="panel-title">重点工作</div><div class="task"><i class="dot"></i>建立店铺与销售数据连接</div><div class="task"><i class="dot"></i>定义利润核算口径</div><div class="task"><i class="dot"></i>设置库存预警规则</div></div><div class="card"><div class="panel-title">快速进入</div><div class="task"><i class="dot"></i><a href="#" data-go="operation">运营中心：Listing 与广告分析</a></div><div class="task"><i class="dot"></i><a href="#" data-go="supply">供应链中心：库存与补货</a></div><div class="task"><i class="dot"></i><a href="#" data-go="ai">AI 中心：自动化与技能</a></div></div></div>`;}
+function dashboard(){
+const rows=cloudRecords.slice();
+const sales=rows.reduce((n,r)=>n+Number(r.sales||0),0);
+const orders=rows.reduce((n,r)=>n+Number(r.orders||0),0);
+const expenses=rows.reduce((n,r)=>n+Number(r.expenses||0),0);
+const recent=rows.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,5);
+const body=recent.map(r=>'<tr><td>'+escapeHtml(r.date)+'</td><td>'+escapeHtml(r.store)+'</td><td>¥ '+Number(r.sales||0).toFixed(2)+'</td><td>'+Number(r.orders||0)+'</td><td>¥ '+Number(r.expenses||0).toFixed(2)+'</td></tr>').join('');
+const synced=cloudStatus.indexOf('完成')>=0;
+return '<div class="heading"><div><h1>经营驾驶舱</h1><div class="sub">根据已保存的云端经营记录汇总，数据会在登录后同步。</div></div><span class="demo">'+(synced?'云端数据 · '+rows.length+' 条记录':escapeHtml(cloudStatus))+'</span></div>'+
+'<div class="grid">'+
+[['累计销售额','¥ '+sales.toFixed(2),'已录入记录汇总'],['累计订单量',orders.toLocaleString('zh-CN'),'已录入记录汇总'],['累计录入费用','¥ '+expenses.toFixed(2),'不等同于完整经营成本'],['经营记录数',String(rows.length),'Supabase 云端记录']].map(x=>'<div class="card"><div class="metric-label">'+x[0]+'</div><div class="metric">'+x[1]+'</div><div class="legend">'+x[2]+'</div></div>').join('')+
+'</div><div class="panel-grid"><div class="card"><div class="panel-title">最近经营记录</div><div class="table-wrap"><table class="table"><thead><tr><th>日期</th><th>店铺</th><th>销售额</th><th>订单量</th><th>录入费用</th></tr></thead><tbody>'+(body||'<tr><td colspan="5" class="empty">暂无云端经营记录，请先录入数据。</td></tr>')+'</tbody></table></div></div>'+
+'<div class="card"><div class="panel-title">数据接入状态</div><div class="status-list"><div class="status"><span>经营数据</span><span class="pill '+(synced?'ok':'warn')+'">'+(synced?'已同步':'待同步')+'</span></div><div class="status"><span>利润 / 毛利率</span><span class="pill warn">待补充成本数据</span></div><div class="status"><span>广告 ACOS / TACOS</span><span class="pill warn">待接入广告数据</span></div><div class="status"><span>库存风险</span><span class="pill warn">待接入库存汇总</span></div></div></div></div>'+
+'<div class="actions"><button class="btn" onclick="window.gztNavigate(\'data\')">录入经营数据</button><button class="btn secondary" onclick="window.gztNavigate(\'inventory\')">查看库存预警</button></div>';
+}
 function dataPage(){
 const rows=cloudRecords.slice().reverse();
 let body=rows.map(function(r){return '<tr><td>'+escapeHtml(r.date)+'</td><td>'+escapeHtml(r.store)+'</td><td>'+Number(r.sales).toFixed(2)+'</td><td>'+Number(r.orders)+'</td><td>'+Number(r.expenses).toFixed(2)+'</td><td>'+escapeHtml(r.note)+'</td><td><button class="btn danger" data-delete="'+r.id+'" style="padding:6px 9px">删除</button></td></tr>'}).join('');
